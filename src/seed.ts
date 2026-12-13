@@ -8,7 +8,7 @@ export const SAMPLE_ACTIVITIES: RawActivity[] = [
   {
     source: "seed", externalId: "mail-1", type: "email", occurredAt: daysAgo(20),
     subject: "물류 자동화 솔루션 도입 문의",
-    participants: [{ name: "김하늘", email: "haneul.kim@hanbit-logis.example" }],
+    participants: [{ name: "김하늘", email: "haneul.kim@hanbit-logis.example" }], companyHint: "한빛물류",
     text: "안녕하세요, 한빛물류 구매팀 김하늘입니다. 창고 재고 관리 자동화 솔루션 도입을 검토 중이라 문의드립니다. 50인 규모 기준 견적을 받아볼 수 있을까요?",
   },
   {
@@ -25,7 +25,7 @@ export const SAMPLE_ACTIVITIES: RawActivity[] = [
   {
     source: "seed", externalId: "mail-2", type: "email", occurredAt: daysAgo(30),
     subject: "Re: 파일럿 결과 공유",
-    participants: [{ name: "이서준", email: "seojun.lee@bluepeak.example" }],
+    participants: [{ name: "이서준", email: "seojun.lee@bluepeak.example" }], companyHint: "블루피크",
     text: "이서준입니다. 파일럿 결과 내부 반응이 좋았습니다. 정식 계약 조건은 다음 분기에 다시 논의하시죠.",
   },
   {
