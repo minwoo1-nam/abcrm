@@ -9,13 +9,17 @@
     "test": "vitest run",
     "seed": "tsx src/bin/seed.ts",
     "mcp:stdio": "tsx src/bin/stdio.ts",
-    "mcp:http": "tsx src/bin/http.ts"
+    "mcp:http": "tsx src/bin/http.ts",
+    "connect:google": "tsx src/bin/connect-google.ts",
+    "sync": "tsx src/bin/sync.ts",
+    "sync:watch": "tsx src/bin/sync.ts --watch"
   },
   "license": "UNLICENSED",
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",
     "@electric-sql/pglite": "^0.6.3",
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "google-auth-library": "^11.4.0",
     "pg": "^8.23.1",
     "zod": "^4.6.7"
   },

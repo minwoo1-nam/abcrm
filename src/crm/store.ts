@@ -301,6 +301,33 @@ export class CrmStore {
       [this.workspaceId],
     );
   }
+  async upsertConnection(c: { channel: string; account: string; secret?: string | null }) {
+    await this.db.query(
+      `INSERT INTO connections (workspace_id, channel, account, secret, status) VALUES ($1,$2,$3,$4,'active')
+       ON CONFLICT (workspace_id, channel, account) DO UPDATE SET secret=coalesce(EXCLUDED.secret, connections.secret), status='active', last_error=NULL`,
+      [this.workspaceId, c.channel, c.account, c.secret ?? null],
+    );
+  }
+  async activeConnections(channel?: string) {
+    return this.rows<{ id: string; channel: string; account: string; secret: string | null; sync_cursor: string | null; last_synced_at: string | null }>(
+      `SELECT id, channel, account, secret, sync_cursor, last_synced_at FROM connections
+       WHERE workspace_id=$1 AND status='active' ${channel ? "AND channel=$2" : ""} ORDER BY channel, account`,
+      channel ? [this.workspaceId, channel] : [this.workspaceId],
+    );
+  }
+  async markSynced(id: string, cursor: string | null) {
+    await this.db.query(
+      `UPDATE connections SET sync_cursor=$3, last_synced_at=now(), last_error=NULL WHERE workspace_id=$1 AND id=$2`,
+      [this.workspaceId, id, cursor],
+    );
+  }
+  async markSyncError(id: string, error: string, fatal = false) {
+    await this.db.query(
+      `UPDATE connections SET last_error=$3, status=CASE WHEN $4 THEN 'error' ELSE status END WHERE workspace_id=$1 AND id=$2`,
+      [this.workspaceId, id, error.slice(0, 500), fatal],
+    );
+  }
+
   async activityCounts() {
     return this.rows<{ source: string; count: number; last_at: string | null }>(
       `SELECT source, count(*)::int AS count, max(occurred_at) AS last_at FROM activities WHERE workspace_id=$1 GROUP BY source ORDER BY source`,

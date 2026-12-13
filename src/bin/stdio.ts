@@ -5,7 +5,8 @@ import { buildServer } from "../mcp/server.js";
 
 // Claude Desktop 등 로컬 MCP 클라이언트용 (stdout은 MCP 전용이므로 로그는 stderr로)
 const app = await createApp();
-const server = buildServer(app.store, app.pipeline);
+app.startBackgroundSync();
+const server = buildServer(app.store, app.pipeline, app.deps);
 await server.connect(new StdioServerTransport());
 console.error(`[abcrm] MCP stdio server ready (extractor: ${app.pipeline.extractor.name})`);
 

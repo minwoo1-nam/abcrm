@@ -1,6 +1,8 @@
 import { defaultExtractor, type Extractor } from "./ai/extractor.js";
 import { CrmStore } from "./crm/store.js";
 import { openDb, type DbOptions } from "./db/client.js";
+import { startSyncLoop, upcomingFromCalendar } from "./connectors/sync.js";
+import type { ServerDeps } from "./mcp/server.js";
 import { IngestPipeline } from "./pipeline/ingest.js";
 
 const list = (v?: string) => (v ?? "").split(",").map((s) => s.trim()).filter(Boolean);
@@ -15,5 +17,14 @@ export async function createApp(opts: DbOptions & { extractor?: Extractor; works
     ownerEmails: list(process.env.ABCRM_OWNER_EMAILS),
     ownerName: process.env.ABCRM_OWNER_NAME,
   });
-  return { db, store, pipeline, close: () => db.close() };
+  const deps: ServerDeps = {
+    upcomingMeetings: async (hours) => ((await store.activeConnections("gcal")).length ? upcomingFromCalendar(store, hours) : []),
+  };
+  let stopSync: (() => void) | undefined;
+  /** ABCRM_SYNC_MINUTES 가 있으면 서버와 함께 주기적으로 자동 수집 */
+  const startBackgroundSync = () => {
+    const minutes = Number(process.env.ABCRM_SYNC_MINUTES ?? 0);
+    if (minutes > 0) stopSync = startSyncLoop(store, pipeline, minutes);
+  };
+  return { db, store, pipeline, deps, startBackgroundSync, close: async () => { stopSync?.(); await db.close(); } };
 }

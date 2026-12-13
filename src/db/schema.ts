@@ -107,4 +107,6 @@ CREATE TABLE IF NOT EXISTS connections (
   last_error      TEXT,
   UNIQUE (workspace_id, channel, account)
 );
+-- OAuth 토큰 등 (ABCRM_SECRET_KEY가 있으면 AES-256-GCM 암호화)
+ALTER TABLE connections ADD COLUMN IF NOT EXISTS secret TEXT;
 `;

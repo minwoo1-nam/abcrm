@@ -100,3 +100,26 @@ describe("MCP server", () => {
     expect(await call("get_company", { company_name: "없는회사" })).toEqual({ error: "해당 회사를 찾지 못했습니다." });
   });
 });
+
+describe("meeting_brief (캘린더 연결)", () => {
+  it("대상 없이 부르면 다가오는 외부 미팅마다 브리핑 재료를 준다", async () => {
+    const app = await memoryApp();
+    await seed(app.store, app.pipeline);
+    const server = buildServer(app.store, app.pipeline, {
+      upcomingMeetings: async () => [
+        { id: "e9", title: "한빛물류 가격 협의", start: "2026-12-15T10:00:00+09:00", attendees: [{ email: "haneul.kim@hanbit-logis.example" }] },
+        { id: "e10", title: "신규 문의", start: "2026-12-15T14:00:00+09:00", attendees: [{ email: "new@unknown.example" }] },
+      ],
+    });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await server.connect(a);
+    const c = new Client({ name: "t", version: "0" });
+    await c.connect(b);
+    const res = await c.callTool({ name: "meeting_brief", arguments: {} });
+    const data = JSON.parse((res.content as { text: string }[])[0].text);
+    expect(data.upcoming.map((u: { known: boolean }) => u.known)).toEqual([true, false]);
+    expect(data.upcoming[0].deals[0].name).toBe("한빛물류 재고관리 자동화");
+    await c.close();
+    await app.close();
+  });
+});

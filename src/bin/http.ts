@@ -11,6 +11,7 @@ const port = Number(process.env.PORT ?? 3333);
 const host = process.env.HOST ?? "127.0.0.1";
 const token = process.env.ABCRM_HTTP_TOKEN;
 const app = await createApp();
+app.startBackgroundSync();
 
 function authorized(header: string | undefined) {
   if (!token) return true;
@@ -31,7 +32,7 @@ createServer(async (req, res) => {
   try { body = JSON.parse(Buffer.concat(chunks).toString("utf8")); }
   catch { res.writeHead(400).end("invalid json"); return; }
 
-  const server = buildServer(app.store, app.pipeline);
+  const server = buildServer(app.store, app.pipeline, app.deps);
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   res.on("close", () => { transport.close(); server.close(); });
   await server.connect(transport);

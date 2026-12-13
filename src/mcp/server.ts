@@ -20,7 +20,12 @@ const fail = (message: string) => ({ content: [{ type: "text" as const, text: me
 const READ = { readOnlyHint: true, openWorldHint: false } as const;
 const WRITE = { readOnlyHint: false, destructiveHint: false, openWorldHint: false } as const;
 
-export function buildServer(store: CrmStore, pipeline: IngestPipeline) {
+export interface ServerDeps {
+  /** 다가오는 외부 미팅 (캘린더 연결 시) */
+  upcomingMeetings?: (hours: number) => Promise<{ id: string; title: string | null; start: string | null; attendees: { name?: string; email?: string }[] }[]>;
+}
+
+export function buildServer(store: CrmStore, pipeline: IngestPipeline, deps: ServerDeps = {}) {
   const server = new McpServer(SERVER_INFO, { instructions: INSTRUCTIONS });
 
   async function companyFrom(args: { company_id?: string; company_name?: string }) {
@@ -258,35 +263,54 @@ export function buildServer(store: CrmStore, pipeline: IngestPipeline) {
   );
 
   // 11. meeting_brief
+  async function briefFor(co: { id: string } | null, contact: { id: string; company_id: string | null } | null) {
+    const timeline = await store.timeline({ companyId: co?.id, contactId: co ? undefined : contact?.id, limit: 15 });
+    const deals = co ? await store.listDeals({ companyId: co.id, includeClosed: true }) : [];
+    const open_tasks = co ? await store.listTasks({ companyId: co.id }) : [];
+    const people = co ? await store.contactsOfCompany(co.id) : contact ? [contact] : [];
+    return {
+      company: co, people, deals, open_promises: open_tasks,
+      relationship: {
+        first_contact_at: timeline.at(-1)?.occurred_at ?? null,
+        last_contact_at: timeline[0]?.occurred_at ?? null,
+        activity_count: timeline.length,
+        recent_sentiment: timeline.slice(0, 5).map((a) => a.sentiment),
+      },
+      recent_activities: timeline,
+    };
+  }
+  const BRIEF_GUIDE = "1) 관계 요약 2) 딜 상태와 걸림돌 3) 우리가 지키지 않은 약속 4) 이번 미팅에서 확인할 질문 3개";
   server.registerTool(
     "meeting_brief",
     {
       title: "미팅 브리핑",
-      description: "미팅 상대 회사(또는 사람)에 대해 지금까지의 관계, 진행 중인 딜, 미해결 약속, 최근 분위기를 모아 준다. 이 재료로 브리핑을 작성해 사용자에게 보여준다.",
-      inputSchema: { company_name: z.string().optional(), contact_email: z.string().optional() },
+      description: "미팅 상대 회사(또는 사람)에 대해 지금까지의 관계, 진행 중인 딜, 미해결 약속, 최근 분위기를 모아 준다. 대상을 주지 않으면 캘린더의 다가오는 외부 미팅 전부를 브리핑한다. 이 재료로 브리핑을 작성해 사용자에게 보여준다.",
+      inputSchema: {
+        company_name: z.string().optional(), contact_email: z.string().optional(),
+        hours_ahead: z.number().int().min(1).max(336).optional().describe("대상 없이 부를 때 볼 기간 (기본 48시간)"),
+      },
       annotations: READ,
     },
     async (args) => {
+      if (!args.company_name && !args.contact_email) {
+        if (!deps.upcomingMeetings) return fail("캘린더가 연결되어 있지 않습니다. company_name이나 contact_email을 지정해 주세요.");
+        const meetings = await deps.upcomingMeetings(args.hours_ahead ?? 48);
+        const out = [];
+        for (const m of meetings) {
+          let contact = null;
+          for (const a of m.attendees) {
+            if (a.email && (contact = await store.findContactByEmail(a.email))) break;
+          }
+          const co = contact?.company_id ? await store.getCompany(contact.company_id) : null;
+          out.push({ meeting: m, known: Boolean(contact), ...(contact ? await briefFor(co, contact) : {}) });
+        }
+        return ok({ upcoming: out, brief_guide: BRIEF_GUIDE });
+      }
       let co = args.company_name ? await companyFrom(args) : null;
       const contact = args.contact_email ? await store.findContactByEmail(args.contact_email) : null;
       if (!co && contact?.company_id) co = await store.getCompany(contact.company_id);
       if (!co && !contact) return fail("브리핑할 회사나 고객을 찾지 못했습니다.");
-      const timeline = await store.timeline({ companyId: co?.id, contactId: co ? undefined : contact?.id, limit: 15 });
-      const deals = co ? await store.listDeals({ companyId: co.id, includeClosed: true }) : [];
-      const open_tasks = co ? await store.listTasks({ companyId: co.id }) : [];
-      const people = co ? await store.contactsOfCompany(co.id) : contact ? [contact] : [];
-      const sentiment = timeline.slice(0, 5).map((a) => a.sentiment);
-      return ok({
-        company: co, people, deals, open_promises: open_tasks,
-        relationship: {
-          first_contact_at: timeline.at(-1)?.occurred_at ?? null,
-          last_contact_at: timeline[0]?.occurred_at ?? null,
-          activity_count: timeline.length,
-          recent_sentiment: sentiment,
-        },
-        recent_activities: timeline,
-        brief_guide: "1) 관계 요약 2) 딜 상태와 걸림돌 3) 우리가 지키지 않은 약속 4) 이번 미팅에서 확인할 질문 3개",
-      });
+      return ok({ ...(await briefFor(co, contact)), brief_guide: BRIEF_GUIDE });
     },
   );
 
