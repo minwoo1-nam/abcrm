@@ -1,0 +1,37 @@
+{
+  "name": "abcrm",
+  "version": "0.1.0",
+  "description": "MCP 기반 자동기록 AI Business CRM",
+  "main": "dist/bin/stdio.js",
+  "scripts": {
+    "build": "tsc -p .",
+    "typecheck": "tsc -p . --noEmit",
+    "test": "vitest run",
+    "seed": "tsx src/bin/seed.ts",
+    "mcp:stdio": "tsx src/bin/stdio.ts",
+    "mcp:http": "tsx src/bin/http.ts"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
+    "@electric-sql/pglite": "^0.6.3",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "pg": "^8.23.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  },
+  "type": "module",
+  "private": true,
+  "bin": {
+    "abcrm-mcp": "dist/bin/stdio.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
