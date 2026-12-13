@@ -2,7 +2,7 @@
 
 입력하지 않아도 남는 AI Business CRM. 이메일·미팅·통화가 자동으로 기록되고, CRM 전체를 MCP 서버로 노출해 Claude 같은 MCP 클라이언트에서 대화로 사용합니다.
 
-## 현재 상태 (1·2단계)
+## 현재 상태 (1~3단계)
 
 - 데이터 모델: 회사, 고객, 딜, 활동, 할 일, AI 딜 변경 제안, 채널 연결
 - 수집 파이프라인: 중복 제거 → 비영업 걸러내기(사내·자동발송·뉴스레터) → AI 정리 → 고객·회사 매칭 → 딜 연결 → 할 일 추출
@@ -12,7 +12,22 @@
 - Gmail 자동 수집: 최근 30일 → 이후 history 기반 증분. 프로모션·메일링 리스트·인용문 제외
 - Google Calendar 자동 수집: 외부 참석자가 있고 끝난 미팅만 기록. `meeting_brief`는 다가오는 미팅을 자동 브리핑
 
-다음 단계: 통화·미팅 녹음 STT(3단계), 능동 알림(4단계).
+- 통화·미팅 녹음: 폴더에 넣으면 자동 기록. 음성은 OpenAI 호환 STT로 변환, 녹취 텍스트(.txt/.md/.vtt/.srt)는 그대로. 파일 내용 해시로 중복 방지, 삼성 통화녹음 파일 이름에서 상대방·전화번호·시각을 읽어 기존 고객에 연결
+
+다음 단계: 능동 알림(4단계).
+
+## 통화·미팅 녹음 연결
+
+```bash
+export ABCRM_RECORDINGS_DIR=~/Recordings/abcrm     # 휴대폰 통화녹음을 동기화하는 폴더 등
+# 클라우드: OpenAI
+export OPENAI_API_KEY=...
+# 또는 로컬 Whisper 서버 (OpenAI 호환 /v1/audio/transcriptions)
+export ABCRM_STT_BASE_URL=http://localhost:8000/v1 ABCRM_STT_MODEL=whisper-1
+npm run sync
+```
+
+녹음 파일은 25MB까지 처리합니다. 폴더를 지정하면 MCP 서버가 1분(또는 `ABCRM_SYNC_MINUTES`)마다 새 파일을 확인합니다.
 
 ## Google 계정 연결 (Gmail + Calendar)
 
@@ -93,6 +108,10 @@ ABCRM_HTTP_TOKEN=secret npm run mcp:http   # http://127.0.0.1:3333/mcp
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Google OAuth 클라이언트 (데스크톱 앱) |
 | `ABCRM_SECRET_KEY` | 연결 토큰 암호화 키 |
 | `ABCRM_SYNC_MINUTES` | MCP 서버와 함께 자동 수집할 주기(분). 0이면 끔 |
+| `ABCRM_RECORDINGS_DIR` | 통화·미팅 녹음·녹취 폴더 |
+| `ABCRM_STT_BASE_URL` / `ABCRM_STT_API_KEY` | OpenAI 호환 STT 주소·키 (없으면 `OPENAI_API_KEY`로 OpenAI 사용) |
+| `ABCRM_STT_MODEL` / `ABCRM_STT_LANGUAGE` | STT 모델 (기본 `gpt-4o-transcribe`), 언어 (기본 `ko`) |
+| `ABCRM_TZ_OFFSET` | 녹음 파일 이름 시각의 시간대 (기본 `+09:00`) |
 
 ## MCP 도구
 
@@ -105,7 +124,7 @@ ABCRM_HTTP_TOKEN=secret npm run mcp:http   # http://127.0.0.1:3333/mcp
 | `update_deal` | 딜 변경, AI 제안 승인·기각, 새 딜 |
 | `list_tasks` / `complete_task` | 자동 추출된 후속 조치 |
 | `log_activity` | 대화로 활동 보완 기록 |
-| `ingest_recording` | 통화·미팅 녹취 기록 |
+| `ingest_recording` | 통화·미팅 녹취 텍스트나 음성 파일 경로를 기록 |
 | `meeting_brief` | 미팅 브리핑 재료 (대상 없이 부르면 다가오는 미팅 전부) |
 | `draft_followup` | 후속 메일 초안 재료 (발송하지 않음) |
 | `sync_status` | 채널별 수집 현황 |

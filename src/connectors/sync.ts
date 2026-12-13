@@ -3,6 +3,8 @@ import type { IngestPipeline, IngestResult } from "../pipeline/ingest.js";
 import { GoogleApiError, googleApiFromSecret, type GoogleApi } from "./google/client.js";
 import { syncCalendar, upcomingMeetings } from "./google/calendar.js";
 import { syncGmail } from "./google/gmail.js";
+import { registerRecordingsDir, scanRecordings, type Transcriber } from "./recordings.js";
+import { transcriberFromEnv } from "./stt.js";
 
 export type ApiFactory = (sealedSecret: string) => GoogleApi;
 
@@ -20,6 +22,7 @@ export interface ChannelSyncReport {
 export async function syncAll(store: CrmStore, pipeline: IngestPipeline, apiFactory: ApiFactory = googleApiFromSecret) {
   const reports: ChannelSyncReport[] = [];
   for (const conn of await store.activeConnections()) {
+    if (conn.channel !== "gmail" && conn.channel !== "gcal") continue;
     const report: ChannelSyncReport = { channel: conn.channel, account: conn.account, fetched: 0, created: 0, duplicate: 0, skipped: 0 };
     try {
       if (!conn.secret) throw new Error("연결 정보가 없습니다. 다시 연결해 주세요.");
@@ -57,6 +60,21 @@ export async function upcomingFromCalendar(store: CrmStore, hours = 48, apiFacto
   return out.sort((a, b) => (a.start ?? "").localeCompare(b.start ?? ""));
 }
 
+/** ABCRM_RECORDINGS_DIR 폴더의 새 녹음·녹취 파일을 기록한다 */
+export async function syncRecordings(store: CrmStore, pipeline: IngestPipeline, dir = process.env.ABCRM_RECORDINGS_DIR, transcriber: Transcriber | undefined = transcriberFromEnv()) {
+  if (!dir) return null;
+  await registerRecordingsDir(store, dir);
+  const conn = (await store.activeConnections("recording")).find((c) => c.account === dir);
+  try {
+    const files = await scanRecordings(dir, pipeline, transcriber);
+    if (conn) await store.markSynced(conn.id, null);
+    return files;
+  } catch (err) {
+    if (conn) await store.markSyncError(conn.id, err instanceof Error ? err.message : String(err));
+    throw err;
+  }
+}
+
 /** 서버와 함께 주기적으로 동기화 (ABCRM_SYNC_MINUTES) */
 export function startSyncLoop(store: CrmStore, pipeline: IngestPipeline, minutes: number, apiFactory?: ApiFactory) {
   let running = false;
@@ -67,6 +85,9 @@ export function startSyncLoop(store: CrmStore, pipeline: IngestPipeline, minutes
       const reports = await syncAll(store, pipeline, apiFactory);
       for (const r of reports) {
         if (r.error || r.created) console.error(`[abcrm] sync ${r.channel}/${r.account}: +${r.created}${r.error ? ` error: ${r.error}` : ""}`);
+      }
+      for (const f of (await syncRecordings(store, pipeline)) ?? []) {
+        if (f.status !== "duplicate") console.error(`[abcrm] recording ${f.file}: ${f.status}${f.reason ? ` (${f.reason})` : ""}`);
       }
     } catch (e) {
       console.error("[abcrm] sync failed", e);

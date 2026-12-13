@@ -2,6 +2,7 @@ import { defaultExtractor, type Extractor } from "./ai/extractor.js";
 import { CrmStore } from "./crm/store.js";
 import { openDb, type DbOptions } from "./db/client.js";
 import { startSyncLoop, upcomingFromCalendar } from "./connectors/sync.js";
+import { transcriberFromEnv } from "./connectors/stt.js";
 import type { ServerDeps } from "./mcp/server.js";
 import { IngestPipeline } from "./pipeline/ingest.js";
 
@@ -18,13 +19,14 @@ export async function createApp(opts: DbOptions & { extractor?: Extractor; works
     ownerName: process.env.ABCRM_OWNER_NAME,
   });
   const deps: ServerDeps = {
+    transcriber: transcriberFromEnv(),
     upcomingMeetings: async (hours) => ((await store.activeConnections("gcal")).length ? upcomingFromCalendar(store, hours) : []),
   };
   let stopSync: (() => void) | undefined;
   /** ABCRM_SYNC_MINUTES 가 있으면 서버와 함께 주기적으로 자동 수집 */
   const startBackgroundSync = () => {
     const minutes = Number(process.env.ABCRM_SYNC_MINUTES ?? 0);
-    if (minutes > 0) stopSync = startSyncLoop(store, pipeline, minutes);
+    if (minutes > 0 || process.env.ABCRM_RECORDINGS_DIR) stopSync = startSyncLoop(store, pipeline, minutes > 0 ? minutes : 1);
   };
   return { db, store, pipeline, deps, startBackgroundSync, close: async () => { stopSync?.(); await db.close(); } };
 }

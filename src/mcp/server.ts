@@ -4,6 +4,9 @@ import { z } from "zod";
 import { DEAL_STAGES } from "../ai/extractor.js";
 import type { CrmStore } from "../crm/store.js";
 import type { IngestPipeline } from "../pipeline/ingest.js";
+import type { Transcriber } from "../connectors/recordings.js";
+import { readFile } from "node:fs/promises";
+import { basename } from "node:path";
 
 export const SERVER_INFO = { name: "abcrm", version: "0.1.0" };
 
@@ -21,6 +24,8 @@ const READ = { readOnlyHint: true, openWorldHint: false } as const;
 const WRITE = { readOnlyHint: false, destructiveHint: false, openWorldHint: false } as const;
 
 export interface ServerDeps {
+  /** 음성 파일 → 텍스트 (STT 설정 시) */
+  transcriber?: Transcriber;
   /** 다가오는 외부 미팅 (캘린더 연결 시) */
   upcomingMeetings?: (hours: number) => Promise<{ id: string; title: string | null; start: string | null; attendees: { name?: string; email?: string }[] }[]>;
 }
@@ -244,9 +249,10 @@ export function buildServer(store: CrmStore, pipeline: IngestPipeline, deps: Ser
     "ingest_recording",
     {
       title: "통화·미팅 녹취 기록",
-      description: "통화나 미팅의 녹취 텍스트를 받아 요약, 다음 액션, 딜 신호와 함께 타임라인에 남긴다. (음성 파일 자동 변환은 다음 단계)",
+      description: "통화나 미팅의 녹취 텍스트(transcript) 또는 이 컴퓨터의 음성 파일 경로(audio_path)를 받아 요약, 다음 액션, 딜 신호와 함께 타임라인에 남긴다. 녹음 폴더(ABCRM_RECORDINGS_DIR)에 넣은 파일은 이 도구 없이도 자동으로 기록된다.",
       inputSchema: {
-        transcript: z.string().min(1), type: z.enum(["call", "meeting"]),
+        transcript: z.string().optional(), audio_path: z.string().optional().describe("음성 파일 절대 경로 (STT 설정 필요)"),
+        type: z.enum(["call", "meeting"]),
         title: z.string().optional(), occurred_at: z.string().optional(),
         participants: z.array(z.object({ name: z.string().optional(), email: z.string().optional(), phone: z.string().optional() })).optional(),
         company_name: z.string().optional(),
@@ -254,12 +260,20 @@ export function buildServer(store: CrmStore, pipeline: IngestPipeline, deps: Ser
       },
       annotations: WRITE,
     },
-    async (args) =>
-      ok(await pipeline.ingest({
-        source: "recording", externalId: args.external_id ?? randomUUID(), type: args.type,
-        occurredAt: args.occurred_at ?? new Date().toISOString(), subject: args.title, text: args.transcript,
+    async (args) => {
+      let text = args.transcript;
+      if (!text && args.audio_path) {
+        if (!deps.transcriber) return fail("음성 변환(STT)이 설정되지 않았습니다. ABCRM_STT_BASE_URL 또는 OPENAI_API_KEY를 설정해 주세요.");
+        const data = await readFile(args.audio_path);
+        text = await deps.transcriber.transcribe({ path: args.audio_path, data, filename: basename(args.audio_path) });
+      }
+      if (!text?.trim()) return fail("transcript 또는 audio_path가 필요합니다.");
+      return ok(await pipeline.ingest({
+        source: "recording", externalId: args.external_id ?? args.audio_path ?? randomUUID(), type: args.type,
+        occurredAt: args.occurred_at ?? new Date().toISOString(), subject: args.title, text,
         participants: args.participants ?? [], companyHint: args.company_name,
-      })),
+      }));
+    },
   );
 
   // 11. meeting_brief
