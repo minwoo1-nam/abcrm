@@ -12,6 +12,8 @@ export interface RawActivity {
   participants: { name?: string; email?: string; phone?: string }[];
   /** 담당자가 직접 지목한 회사 (대화 기록 등) */
   companyHint?: string;
+  /** 메일 방향. 없으면 첫 참여자(보낸 사람)가 우리 쪽인지로 판단 */
+  direction?: "inbound" | "outbound";
 }
 
 export interface IngestResult {
@@ -141,6 +143,8 @@ export class IngestPipeline {
       type: raw.type, source: raw.source, external_id: raw.externalId, occurred_at: raw.occurredAt,
       subject: raw.subject, summary: extraction.summary, sentiment: extraction.sentiment, raw_text: raw.text,
       company_id: companyId, deal_id: dealId, contact_ids: contacts.map((c) => c.id),
+      direction: raw.direction ?? (raw.type === "email" && raw.participants[0]?.email
+        ? (this.isInternal(raw.participants[0].email) ? "outbound" : "inbound") : null),
     });
     if (dealId) {
       await this.store.touchDeal(dealId, raw.occurredAt);

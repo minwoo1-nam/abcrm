@@ -2,7 +2,7 @@
 
 입력하지 않아도 남는 AI Business CRM. 이메일·미팅·통화가 자동으로 기록되고, CRM 전체를 MCP 서버로 노출해 Claude 같은 MCP 클라이언트에서 대화로 사용합니다.
 
-## 현재 상태 (1~3단계)
+## 현재 상태 (MVP 1~4단계)
 
 - 데이터 모델: 회사, 고객, 딜, 활동, 할 일, AI 딜 변경 제안, 채널 연결
 - 수집 파이프라인: 중복 제거 → 비영업 걸러내기(사내·자동발송·뉴스레터) → AI 정리 → 고객·회사 매칭 → 딜 연결 → 할 일 추출
@@ -13,8 +13,8 @@
 - Google Calendar 자동 수집: 외부 참석자가 있고 끝난 미팅만 기록. `meeting_brief`는 다가오는 미팅을 자동 브리핑
 
 - 통화·미팅 녹음: 폴더에 넣으면 자동 기록. 음성은 OpenAI 호환 STT로 변환, 녹취 텍스트(.txt/.md/.vtt/.srt)는 그대로. 파일 내용 해시로 중복 방지, 삼성 통화녹음 파일 이름에서 상대방·전화번호·시각을 읽어 기존 고객에 연결
-
-다음 단계: 능동 알림(4단계).
+- 놓침 방지 알림(자동 할 일): 24시간 넘게 답장 안 한 고객 메일, 14일 넘게 조용한 딜. 이후 연락이 생기면 자동 완료
+- MCP 서버가 5분마다(`ABCRM_SYNC_MINUTES`) 수집과 알림 규칙을 함께 실행
 
 ## 통화·미팅 녹음 연결
 
@@ -107,11 +107,13 @@ ABCRM_HTTP_TOKEN=secret npm run mcp:http   # http://127.0.0.1:3333/mcp
 | `ABCRM_HTTP_TOKEN` | HTTP 서버 Bearer 토큰 |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Google OAuth 클라이언트 (데스크톱 앱) |
 | `ABCRM_SECRET_KEY` | 연결 토큰 암호화 키 |
-| `ABCRM_SYNC_MINUTES` | MCP 서버와 함께 자동 수집할 주기(분). 0이면 끔 |
+| `ABCRM_SYNC_MINUTES` | MCP 서버와 함께 수집·알림을 돌릴 주기(분, 기본 5). 0이면 끔 |
 | `ABCRM_RECORDINGS_DIR` | 통화·미팅 녹음·녹취 폴더 |
 | `ABCRM_STT_BASE_URL` / `ABCRM_STT_API_KEY` | OpenAI 호환 STT 주소·키 (없으면 `OPENAI_API_KEY`로 OpenAI 사용) |
 | `ABCRM_STT_MODEL` / `ABCRM_STT_LANGUAGE` | STT 모델 (기본 `gpt-4o-transcribe`), 언어 (기본 `ko`) |
 | `ABCRM_TZ_OFFSET` | 녹음 파일 이름 시각의 시간대 (기본 `+09:00`) |
+| `ABCRM_REPLY_HOURS` | 답장 필요 알림 기준 시간 (기본 24) |
+| `ABCRM_STALE_DAYS` | 정체 딜 알림 기준 일수 (기본 14) |
 
 ## MCP 도구
 
@@ -122,7 +124,7 @@ ABCRM_HTTP_TOKEN=secret npm run mcp:http   # http://127.0.0.1:3333/mcp
 | `get_timeline` | 고객·회사·딜별 활동 타임라인 |
 | `list_deals` | 파이프라인, 정체 딜, 승인 대기 AI 제안 |
 | `update_deal` | 딜 변경, AI 제안 승인·기각, 새 딜 |
-| `list_tasks` / `complete_task` | 자동 추출된 후속 조치 |
+| `list_tasks` / `complete_task` | 자동으로 생긴 할 일 (약속·답장 필요·정체 딜) |
 | `log_activity` | 대화로 활동 보완 기록 |
 | `ingest_recording` | 통화·미팅 녹취 텍스트나 음성 파일 경로를 기록 |
 | `meeting_brief` | 미팅 브리핑 재료 (대상 없이 부르면 다가오는 미팅 전부) |

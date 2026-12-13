@@ -23,10 +23,10 @@ export async function createApp(opts: DbOptions & { extractor?: Extractor; works
     upcomingMeetings: async (hours) => ((await store.activeConnections("gcal")).length ? upcomingFromCalendar(store, hours) : []),
   };
   let stopSync: (() => void) | undefined;
-  /** ABCRM_SYNC_MINUTES 가 있으면 서버와 함께 주기적으로 자동 수집 */
+  /** 서버와 함께 ABCRM_SYNC_MINUTES(기본 5)분마다 수집 + 알림 규칙 실행. 0이면 끔 */
   const startBackgroundSync = () => {
-    const minutes = Number(process.env.ABCRM_SYNC_MINUTES ?? 0);
-    if (minutes > 0 || process.env.ABCRM_RECORDINGS_DIR) stopSync = startSyncLoop(store, pipeline, minutes > 0 ? minutes : 1);
+    const minutes = Number(process.env.ABCRM_SYNC_MINUTES ?? 5);
+    if (minutes > 0) stopSync = startSyncLoop(store, pipeline, minutes);
   };
   return { db, store, pipeline, deps, startBackgroundSync, close: async () => { stopSync?.(); await db.close(); } };
 }

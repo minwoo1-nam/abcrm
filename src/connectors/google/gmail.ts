@@ -118,6 +118,7 @@ export function gmailToActivity(msg: GmailMessage): RawActivity | null {
     subject: headers.get("subject") ?? undefined,
     text: `보낸 사람: ${headers.get("from") ?? ""}\n받는 사람: ${headers.get("to") ?? ""}\n\n${text}`.slice(0, 20000),
     participants: unique,
+    direction: (msg.labelIds ?? []).includes("SENT") ? "outbound" : "inbound",
   };
 }
 

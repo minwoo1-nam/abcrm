@@ -109,4 +109,8 @@ CREATE TABLE IF NOT EXISTS connections (
 );
 -- OAuth 토큰 등 (ABCRM_SECRET_KEY가 있으면 AES-256-GCM 암호화)
 ALTER TABLE connections ADD COLUMN IF NOT EXISTS secret TEXT;
+-- 메일 방향 (inbound: 고객 → 우리, outbound: 우리 → 고객)
+ALTER TABLE activities ADD COLUMN IF NOT EXISTS direction TEXT;
+-- 할 일 종류 (promise: 대화에서 뽑은 약속, reply: 답장 대기, stale_deal: 정체 딜)
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'promise';
 `;

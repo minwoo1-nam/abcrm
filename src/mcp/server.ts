@@ -197,7 +197,7 @@ export function buildServer(store: CrmStore, pipeline: IngestPipeline, deps: Ser
     "list_tasks",
     {
       title: "할 일",
-      description: "활동에서 자동으로 뽑힌 후속 조치(약속, 요청받은 일)를 보여준다.",
+      description: "자동으로 생긴 할 일을 보여준다. kind: promise(대화에서 뽑은 약속), reply(답장 안 한 고객 메일), stale_deal(오래 조용한 딜). reply·stale_deal은 이후 연락이 생기면 자동으로 완료된다.",
       inputSchema: {
         status: z.enum(["open", "done"]).optional(), due_before: z.string().optional().describe("YYYY-MM-DD 이전 마감 (마감 없는 일 포함)"),
         company_name: z.string().optional(),
@@ -382,8 +382,8 @@ export function buildServer(store: CrmStore, pipeline: IngestPipeline, deps: Ser
         content: {
           type: "text",
           text: `ABCrm 도구로 오늘의 영업 브리핑을 만들어줘.
-1. list_tasks(due_before=오늘)로 오늘까지 해야 할 후속 조치
-2. list_deals(stale_days=14)로 2주 넘게 움직임 없는 딜
+1. list_tasks(due_before=오늘)로 오늘까지 해야 할 일. kind별로 나눠서: reply(답장 안 한 고객 메일), stale_deal(오래 조용한 딜), promise(내가 약속한 일)
+2. meeting_brief()로 오늘·내일 외부 미팅 브리핑 (캘린더 미연결이면 건너뜀)
 3. list_deals의 pending_suggestions로 승인 대기 중인 AI 제안 (승인할지 나에게 물어봐)
 우선순위 순으로 짧게 정리하고, 각 항목에 바로 할 수 있는 다음 행동을 붙여줘.`,
         },

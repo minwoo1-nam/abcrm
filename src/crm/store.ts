@@ -16,7 +16,7 @@ export interface Activity {
   participants?: string[];
 }
 export interface Task {
-  id: string; title: string; due_date: string | null; status: string; contact_id: string | null;
+  id: string; title: string; kind?: string; due_date: string | null; status: string; contact_id: string | null;
   company_id: string | null; deal_id: string | null; company_name?: string | null; source_activity_id: string | null;
 }
 export interface DealSuggestion {
@@ -216,12 +216,13 @@ export class CrmStore {
   async createActivity(a: {
     type: string; source: string; external_id: string; occurred_at: string; subject?: string | null; summary: string;
     sentiment?: string | null; raw_text?: string | null; company_id?: string | null; deal_id?: string | null; contact_ids: string[];
+    direction?: "inbound" | "outbound" | null;
   }) {
     const row = await this.one<{ id: string }>(
-      `INSERT INTO activities (workspace_id, type, source, external_id, occurred_at, subject, summary, sentiment, raw_text, company_id, deal_id)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
+      `INSERT INTO activities (workspace_id, type, source, external_id, occurred_at, subject, summary, sentiment, raw_text, company_id, deal_id, direction)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
       [this.workspaceId, a.type, a.source, a.external_id, a.occurred_at, a.subject ?? null, a.summary, a.sentiment ?? null,
-        a.raw_text ?? null, a.company_id ?? null, a.deal_id ?? null],
+        a.raw_text ?? null, a.company_id ?? null, a.deal_id ?? null, a.direction ?? null],
     );
     for (const cid of new Set(a.contact_ids)) {
       await this.db.query(`INSERT INTO activity_participants (activity_id, contact_id) VALUES ($1,$2) ON CONFLICT DO NOTHING`, [row!.id, cid]);
@@ -247,11 +248,11 @@ export class CrmStore {
   }
 
   // ---------- tasks ----------
-  async createTask(t: { title: string; due_date?: string | null; contact_id?: string | null; company_id?: string | null; deal_id?: string | null; source_activity_id?: string | null }) {
+  async createTask(t: { title: string; kind?: string; due_date?: string | null; contact_id?: string | null; company_id?: string | null; deal_id?: string | null; source_activity_id?: string | null }) {
     return (await this.one<Task>(
-      `INSERT INTO tasks (workspace_id, title, due_date, contact_id, company_id, deal_id, source_activity_id)
-       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id, title, due_date, status, contact_id, company_id, deal_id, source_activity_id`,
-      [this.workspaceId, t.title, t.due_date ?? null, t.contact_id ?? null, t.company_id ?? null, t.deal_id ?? null, t.source_activity_id ?? null],
+      `INSERT INTO tasks (workspace_id, title, kind, due_date, contact_id, company_id, deal_id, source_activity_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id, title, kind, due_date, status, contact_id, company_id, deal_id, source_activity_id`,
+      [this.workspaceId, t.title, t.kind ?? "promise", t.due_date ?? null, t.contact_id ?? null, t.company_id ?? null, t.deal_id ?? null, t.source_activity_id ?? null],
     ))!;
   }
   async listTasks(f: { status?: "open" | "done"; dueBefore?: string; companyId?: string; dealId?: string; limit?: number } = {}) {
@@ -263,7 +264,7 @@ export class CrmStore {
     if (f.dealId) { params.push(f.dealId); where.push(`t.deal_id=$${params.length}`); }
     params.push(f.limit ?? 50);
     return this.rows<Task>(
-      `SELECT t.id, t.title, t.due_date, t.status, t.contact_id, t.company_id, t.deal_id, t.source_activity_id, co.name AS company_name
+      `SELECT t.id, t.title, t.kind, t.due_date, t.status, t.contact_id, t.company_id, t.deal_id, t.source_activity_id, co.name AS company_name
        FROM tasks t LEFT JOIN companies co ON co.id=t.company_id
        WHERE ${where.join(" AND ")} ORDER BY t.due_date NULLS LAST, t.created_at LIMIT $${params.length}`,
       params,

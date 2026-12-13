@@ -1,3 +1,4 @@
+import { runAttentionRules } from "../crm/attention.js";
 import type { CrmStore } from "../crm/store.js";
 import type { IngestPipeline, IngestResult } from "../pipeline/ingest.js";
 import { GoogleApiError, googleApiFromSecret, type GoogleApi } from "./google/client.js";
@@ -89,6 +90,8 @@ export function startSyncLoop(store: CrmStore, pipeline: IngestPipeline, minutes
       for (const f of (await syncRecordings(store, pipeline)) ?? []) {
         if (f.status !== "duplicate") console.error(`[abcrm] recording ${f.file}: ${f.status}${f.reason ? ` (${f.reason})` : ""}`);
       }
+      const att = await runAttentionRules(store);
+      if (att.reply_tasks_created || att.stale_deal_tasks_created) console.error(`[abcrm] attention`, att);
     } catch (e) {
       console.error("[abcrm] sync failed", e);
     } finally {
